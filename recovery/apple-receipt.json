@@ -1,0 +1,33 @@
+{
+  "product": "140-93589",
+  "download_date_local": "2026-11-25",
+  "board_query": "Mac-CFF7D910A743CAAF",
+  "selector": "latest",
+  "recovery_system_version": "26.6.2",
+  "recovery_system_build": "25G83",
+  "version_evidence": "macOS Base System/System/Library/CoreServices/SystemVersion.plist",
+  "installer_directory_observed": "macOS Base System/Install macOS Tahoe.app",
+  "loader_observed": "macOS Base System/usr/standalone/i386/boot.efi",
+  "loader_machine": "PE32+ x86-64 EFI application",
+  "verification": {
+    "tool": "OpenCorePkg 1.0.8 macrecovery.py",
+    "chunklist_signature": "RSA / SHA-256 passed",
+    "verified_image_chunks": 92
+  },
+  "files": [
+    {
+      "filename": "BaseSystem.chunklist",
+      "source_host": "oscdn.apple.com",
+      "source_path": "/content/downloads/31/41/140-93589/gufwvz5h0uj267sosxllk2a5nlquc8wcf7/RecoveryImage/BaseSystem.chunklist",
+      "bytes": 3604,
+      "sha256": "06f7c498f856341f467ba1faedf2717fb2c172ae0aff4658a1467cbf46b711f9"
+    },
+    {
+      "filename": "BaseSystem.dmg",
+      "source_host": "oscdn.apple.com",
+      "source_path": "/content/downloads/31/41/140-93589/gufwvz5h0uj267sosxllk2a5nlquc8wcf7/RecoveryImage/BaseSystem.dmg",
+      "bytes": 960530321,
+      "sha256": "edddd0d5869caaa12e29e6996a04f11590280580976a119dbd42c24fa62fe18e"
+    }
+  ]
+}
