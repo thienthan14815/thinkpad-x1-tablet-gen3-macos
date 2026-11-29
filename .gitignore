@@ -1,0 +1,6 @@
+/private/
+/recovery/com.apple.recovery.boot/
+*.dmg
+*.img
+*.iso
+.DS_Store
