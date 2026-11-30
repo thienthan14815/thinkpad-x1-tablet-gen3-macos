@@ -1,12 +1,27 @@
 #!/bin/sh
-# Runs only inside a separate one-shot initramfs, before the Mint root is mounted.
+# Shared by the one-shot initramfs and the Mint Live USB. The target must be offline.
 case "${1:-}" in prereqs) exit 0;; esac
 case " $(cat /proc/cmdline) " in *" x1t_reserve_120gb "*) ;; *) exit 0;; esac
 set -eu
 export LC_ALL=C
+umask 077
+mkdir -p /run/initramfs
+log=/run/initramfs/x1t-maintenance.log
+exec 3>&1
+exec >"$log" 2>&1
+phase=hardware
+finish() {
+    status=$?
+    set +x
+    printf 'x1t phase=%s exit=%s\n' "$phase" "$status"
+    tail -n 12 "$log" >&3
+}
+trap finish EXIT
+PS4='+ line ${LINENO:-?} '
+set -x
 disk=/dev/nvme0n1
 mint=${disk}p2
-meta=/x1t-plan
+meta=${X1T_PLAN_DIR:-/x1t-plan}
 # Exit on all failures. If the table was already changed, retries stop at cmp.
 [ "$(cat /sys/class/dmi/id/product_version)" = 'ThinkPad X1 Tablet Gen 3' ]
 [ "$(cat /sys/class/power_supply/AC/online)" = 1 ]
@@ -18,32 +33,47 @@ meta=/x1t-plan
 for dev in /sys/class/block/nvme0n1*/dev; do
     ! awk -v id="$(cat "$dev")" '$3==id {found=1} END {exit !found}' /proc/self/mountinfo || exit 1
 done
-[ "$(wc -l </proc/swaps)" -le 1 ]
+while read -r device rest; do
+    case "$device" in Filename|/dev/zram[0-9]*) ;; *) exit 1;; esac
+done </proc/swaps
+phase=layout
+udevadm settle
 sfdisk --dump "$disk" >/run/x1t-old.table
 cmp /run/x1t-old.table "$meta/old.sfdisk"
 sfdisk --verify "$disk"
-sfdisk --no-act --wipe never --wipe-partitions never "$disk" <"$meta/new.sfdisk"
+# The exact saved plan was dry-run in Mint. Avoid probing/re-reading this
+# disk a second time immediately before fsck needs exclusive access to p2.
+[ ! -e "${disk}p3" ]
+[ "$(blockdev --getsz "$mint")" = 999163904 ]
+[ "$(dumpe2fs -h "$mint" | awk '/^Block count:/ {print $NF}')" = 124895488 ]
 fscheck() {
     result=0
     e2fsck -f -p "$mint" || result=$?
-    [ "$result" -le 1 ]
+    [ "$result" -le 1 ] || return "$result"
 }
+phase=fsck-before
 fscheck
 sectors=$(cat "$meta/mint-sectors")
 blocksize=$(dumpe2fs -h "$mint" | awk '/^Block size:/ {print $NF}')
 [ "$blocksize" = 4096 ]
 blocks=$(( sectors / 8 ))
+phase=shrink-ext4
+[ "$blocks" = 95598592 ]
 resize2fs "$mint" "$blocks"
+phase=fsck-after
 fscheck
 actual=$(dumpe2fs -h "$mint" | awk '/^Block count:/ {print $NF}')
 [ "$actual" = "$blocks" ]
 sync
+phase=write-gpt
 sfdisk --lock=yes --wipe never --wipe-partitions never "$disk" <"$meta/new.sfdisk"
 udevadm settle
 sfdisk --verify "$disk"
 [ "$(blockdev --getsz "$mint")" = "$sectors" ]
 [ "$(blockdev --getsz "${disk}p3")" = 234375000 ]
 [ "$(cat /sys/class/block/nvme0n1p3/start)" = "$((1050624 + sectors))" ]
+phase=label-new-volume
 mkfs.fat -F 32 -n TAHOE120 "${disk}p3"
 sync
+phase=complete
 echo 'TAHOE120 created. Continuing to Linux Mint.'

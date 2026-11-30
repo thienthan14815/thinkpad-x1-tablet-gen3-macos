@@ -28,3 +28,12 @@ Bộ cài đầy đủ InstallAssistant.pkg cho build 25G83 có thể đặt cù
 Trên phiên Mint đang chạy, `sudo deployment/start-install` chọn mục bảo trì cho đúng một lần và hẹn khởi động lại sau một phút. Lưu công việc đang mở. Có thể hủy hẹn bằng `sudo shutdown -c` rồi xóa lựa chọn một lần bằng `sudo grub-editenv /boot/grub/grubenv unset next_entry`. Sau khi Mint xác nhận p3 đúng 120 GB và có nhãn TAHOE120, dịch vụ ghi mốc hoàn thành vào `/var/backups/x1t-tahoe/resize-complete`, rồi tự khởi động lại vào OpenCore. Khi còn cờ cài đặt, GRUB ưu tiên OpenCore và vẫn cho chọn Mint trong tám giây. Trong Mint, dùng `sudo rm -f /boot/grub/x1t-install-active` để đặt lại lựa chọn mặc định ban đầu. Kiểm tra dịch vụ bằng `journalctl -u x1t-after-resize` khi cần.
 
 Tham số `--arm-only` chọn lượt bảo trì cho lần khởi động kế tiếp. Máy tiếp tục chạy Mint để hoàn tất sao lưu. Sau đó khởi động lại từ menu Mint.
+
+## Lượt bảo trì từ USB Mint Live 22.3
+
+Trên máy 20KK này, hai lần chọn initramfs bảo trì cũ đã trở về Mint khi p3 còn thiếu. Phép đo sau đó vẫn thấy p2 dài 999.163.904 sector, ext4 có 124.895.488 block. Nhật ký cũ chưa lưu câu lệnh lỗi đầu tiên. Lượt qua USB chạy công cụ của Mint Live và lưu đầu ra riêng cho từng lần thử.
+
+1. Giữ USB Kingston DataTraveler đang cắm và nối nguồn. Mục GRUB một lần là **Mint Live USB - reserve 120 GB for Tahoe (offline)**. Bộ Live, kernel và EFI khởi động Mint sẵn có trên USB được giữ nguyên.
+2. Tập lệnh chỉ thu nhỏ khi model, SSD, UUID, kích thước thật, bảng gốc và tình trạng không mount khớp nhau. Trên USB, `X1T-maintenance/run-*/live.log` lưu nhật ký phiên. `steps.log` lưu các kiểm tra và lệnh trước khi thoát. `verified.txt` xuất hiện sau khi xác nhận UUID EFI/Mint, kích thước ext4, vị trí p3, FAT32 và tên volume; tệp này cũng ghi Partition UUID của p3. Có thể đối chiếu `/var/backups/x1t-tahoe/resize-complete` từ Mint.
+3. Khi kiểm tra xong, máy trở lại GRUB rồi vào OpenCore. Chọn mục Recovery **(dmg)**. Thử di chuột, click và gõ `sw_vers` trong Terminal. Trước khi Erase, dùng `diskutil list` và `diskutil info /dev/diskXsY` với tên thiết bị quan sát được. Đối chiếu volume con TAHOE120, 120.000.000.000 byte và Partition UUID trên USB. Đặt tên đích **Tahoe**, dùng APFS. [Bản đồ cổng USB trên 20KK](../efi/USB-RECOVERY.md)
+4. Nếu bước thu nhỏ lỗi, máy trở về Mint. Đọc thư mục `run-*` mới nhất trên USB, đo lại cả block count và bảng GPT trước khi chọn hành động tiếp theo. Phím **F12 → Ubuntu → Linux Mint 22.3 Cinnamon** cũng đưa về Mint. Chọn mục **Start Linux Mint** của USB để vào môi trường cứu hộ thông thường.

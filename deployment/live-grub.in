@@ -1,0 +1,13 @@
+menuentry 'Mint Live USB - reserve 120 GB for Tahoe (offline)' --id x1t-live-reserve {
+    insmod part_msdos
+    insmod part_gpt
+    insmod fat
+    search --no-floppy --fs-uuid --set=root @MEDIA_UUID@
+    if [ -f /X1T-maintenance/live-resize -a -f /casper/filesystem.squashfs -a -f /casper/initrd.lz ]; then
+        linux /casper/vmlinuz boot=casper uuid=@CASPER_UUID@ live-media=/dev/disk/by-uuid/@MEDIA_UUID@ username=mint hostname=mint noswap nopersistent noprompt noeject x1t_reserve_120gb 'systemd.run=/bin/bash /cdrom/X1T-maintenance/live-resize' systemd.run_success_action=reboot systemd.run_failure_action=reboot
+        initrd /casper/initrd.lz
+    else
+        echo 'Mint Live USB or maintenance payload missing. Returning to GRUB.'
+        sleep 5
+    fi
+}

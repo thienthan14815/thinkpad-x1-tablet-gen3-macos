@@ -8,6 +8,12 @@ Nhánh `tahoe-20kk-deployment` đã đối chiếu máy vật lý chạy Mint 22
 
 Đã kiểm tra bản sao GPT và ESP trước khi chia ổ. GRUB đã đặt lượt bảo trì để dành 120.000.000.000 byte cho Tahoe. Mốc xác nhận thành công trên ổ thật nằm tại `/var/backups/x1t-tahoe/resize-complete` sau lượt bảo trì. Việc vào desktop Tahoe, giao diện Light và Metal cần kiểm tra trực tiếp trên ThinkPad. [Hướng dẫn cài và quay về Mint](deployment/README.md) · [Cấu hình EFI và phép thử](efi/README.md)
 
+### Cập nhật sau lần thử trên máy thật
+
+Journal Mint ghi hai lượt đã vào đúng mục bảo trì ban đầu. Cả hai kết thúc khi p3 còn thiếu. Đo lại trực tiếp trên máy thấy ext4 có 124.895.488 block và p2 vẫn còn 511.571.918.848 byte. Theo ghi nhận bàn giao, màn hình tích hợp đã hiện chỉ dẫn ghép chuột/bàn phím của Apple khi thử Recovery.
+
+Đã xác minh bản sao các thư mục người dùng đã chọn, GPT, ESP và lịch sử Git trên USB Kingston đang chứa Mint Live. Cấu hình EFI trên SSD đã bật bản đồ cổng cho chuột và bàn phím qua HS06 và qua kiểm tra ocvalidate. Lượt bảo trì kế tiếp chạy từ USB, lưu lệnh lỗi hoặc kết quả đối chiếu p3 ngay trên USB. Xem mục *Lượt bảo trì từ USB Mint Live 22.3* trong hướng dẫn. [Bảo trì và cài Tahoe](deployment/README.md) · [Chẩn đoán USB](efi/USB-RECOVERY.md)
+
 ## Các bản macOS
 
 - **Tahoe 26.6.2, build 25G83** có sẵn trên máy chuẩn bị. Cặp Internet Recovery gồm `BaseSystem.dmg` và `BaseSystem.chunklist`. Cả chữ ký Apple và 92 khối của ảnh đã được kiểm tra. Khi cài từ Recovery, ThinkPad cần có kết nối tới máy chủ Apple. [Biên nhận nguồn và dung lượng](recovery/apple-receipt.json) · [SHA-256](recovery/SHA256SUMS)

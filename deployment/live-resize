@@ -1,0 +1,84 @@
+#!/bin/bash
+# Invoked on a single GRUB boot of the Mint Live USB. The internal root stays offline for the resize.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+umask 077
+trap 'printf "Live preflight: line %d returned %d\n" "$LINENO" "$?" >&2' ERR
+dir=/cdrom/X1T-maintenance
+disk=/dev/nvme0n1
+[[ $EUID = 0 ]]
+[[ " $(cat /proc/cmdline) " = *" x1t_reserve_120gb "* ]]
+[[ " $(cat /proc/cmdline) " = *" boot=casper "* ]]
+[[ $(findmnt -nro FSTYPE /) = overlay ]]
+[[ $(cat /sys/class/dmi/id/product_version) = 'ThinkPad X1 Tablet Gen 3' ]]
+src=$(findmnt -nro SOURCE --target "$dir")
+[[ $(readlink -f "$src") = "$(readlink -f "/dev/disk/by-uuid/$(cat "$dir/plan/usb-uuid")")" ]]
+usb=$(lsblk -dnro PKNAME "$src")
+[[ $(cat "/sys/class/block/$usb/removable") = 1 && $(lsblk -dnro TRAN "/dev/$usb") = usb ]]
+if ! findmnt -nr -o OPTIONS --mountpoint /cdrom | tr ',' '\n' | grep -qx rw; then
+    mount -o remount,rw /cdrom
+fi
+run=$(mktemp -d "$dir/run-XXXXXXXX")
+# An ordinary file on the removable disk keeps the transcript through a power cycle.
+exec 3>&1
+exec >"$run/live.log" 2>&1
+rootdir=
+finish() {
+    rc=$?
+    trap - EXIT
+    set +e
+    if [[ $rc != 0 ]]; then printf 'USB maintenance failed. Read live.log and steps.log in %s.\n' "$run" >&3; fi
+    [[ -z $rootdir ]] || { mountpoint -q "$rootdir" && umount "$rootdir"; }
+    [[ ! -f /run/initramfs/x1t-maintenance.log ]] || cp /run/initramfs/x1t-maintenance.log "$run/steps.log"
+    printf 'x1t live result=%s\n' "$rc"
+    sync
+    printf 'Tahoe maintenance exit %s. USB log %s\n' "$rc" "$run" >&3
+    exit "$rc"
+}
+trap finish EXIT
+date -Is
+cat /proc/sys/kernel/random/boot_id
+(cd "$dir" && sha256sum --strict -c SHA256SUMS)
+# Recompute the proposed table and compare it with the plan verified in installed Mint.
+p=$(mktemp -d /run/x1t-plan-XXXXXXXX)
+sfdisk --dump "$disk" >"$p/old.sfdisk"
+sfdisk --json "$disk" >"$p/old.json"
+cmp "$dir/plan/old.sfdisk" "$p/old.sfdisk"
+python3 "$dir/plan.py" "$p"
+cmp "$dir/plan/new.sfdisk" "$p/new.sfdisk"
+cmp "$dir/plan/mint-sectors" "$p/mint-sectors"
+cp "$dir/plan/root-uuid" "$p/root-uuid"
+printf 'Checking and resizing the unmounted Mint filesystem. Keep AC and USB connected.\n' >&3
+X1T_PLAN_DIR="$p" /bin/bash "$dir/resize-premount"
+for cmd in '1 2048 1048576' '2 1050624 764788736' '3 765839360 234375000'; do
+    read -r n start sectors <<<"$cmd"
+    [[ $(cat "/sys/class/block/nvme0n1p$n/start") = "$start" ]]
+    [[ $(blockdev --getsz "${disk}p$n") = "$sectors" ]]
+done
+[[ $(dumpe2fs -h "${disk}p2" | awk '/^Block count:/ {print $NF}') = 95598592 ]]
+[[ $(dumpe2fs -h "${disk}p2" | awk '/^Block size:/ {print $NF}') = 4096 ]]
+[[ $(blkid -s UUID -o value "${disk}p1") = "$(cat "$dir/plan/esp-uuid")" ]]
+[[ $(blkid -s UUID -o value "${disk}p2") = "$(cat "$p/root-uuid")" ]]
+[[ $(blkid -p -s TYPE -o value "${disk}p3") = vfat ]]
+[[ $(blkid -p -s VERSION -o value "${disk}p3") = FAT32 ]]
+[[ $(blkid -p -s LABEL -o value "${disk}p3") = TAHOE120 ]]
+[[ $(sfdisk --part-label "$disk" 3) = Tahoe120 ]]
+guid=$(sfdisk --part-uuid "$disk" 3)
+[[ $guid =~ ^[0-9a-fA-F-]{36}$ ]]
+{
+    date -Is
+    lsblk -b -o NAME,START,SIZE,FSTYPE,LABEL,PARTLABEL,UUID,PARTUUID "$disk"
+    echo "TAHOE120 PARTUUID=$guid"
+    sfdisk --dump "$disk"
+} >"$run/verified.txt"
+rootdir=$(mktemp -d /run/x1t-mint-XXXXXXXX)
+mount -o rw,nodev,nosuid,noexec "${disk}p2" "$rootdir"
+[[ -f "$rootdir/boot/grub/x1t-tahoe.cfg" ]]
+dest="$rootdir/var/backups/x1t-tahoe"
+install -m600 "$run/verified.txt" "$dest/resize-complete"
+install -m600 /run/initramfs/x1t-maintenance.log "$dest/resize-steps.log"
+touch "$rootdir/boot/grub/x1t-install-active"
+sync
+umount "$rootdir"
+rootdir=
+echo "Verified 120000000000 bytes. TAHOE120 partition UUID $guid" >&3

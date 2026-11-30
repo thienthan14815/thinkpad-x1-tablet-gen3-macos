@@ -139,6 +139,12 @@ def materialize(efi, vesa):
                          ("itlwm", "AirportItlwm.kext")):
         out = ocdir / "Kexts" / Path(member).name
         cfg["Kernel"]["Add"].append(bundle(repo, member, out))
+    usb_map = "ThinkPadUSBMap.kext"
+    shutil.copytree(ROOT / usb_map, ocdir / "Kexts" / usb_map)
+    cfg["Kernel"]["Add"].append(dict(
+        Arch="x86_64", BundlePath=usb_map, Comment="ThinkPad 20KK USB ports for Tahoe",
+        Enabled=True, ExecutablePath="", MinKernel="25.0.0", MaxKernel="25.99.99",
+        PlistPath="Contents/Info.plist"))
     cfg["NVRAM"]["Add"][APPLE].update({
         "boot-args": "-v keepsyms=1 debug=0x100" + (" -igfxvesa" if vesa else ""),
         "csr-active-config": bytes(4), "prev-lang:kbd": b"en-US:0"})

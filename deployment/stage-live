@@ -1,0 +1,102 @@
+#!/bin/bash
+# Prepare the ThinkPad's existing Mint Live USB and add a one-time maintenance entry to installed GRUB.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+umask 077
+[[ $EUID = 0 && $# = 5 ]]
+usb=$(realpath "$1")
+back=$(realpath "$2")
+patched=$(realpath "$3")
+original=$(realpath "$4")
+validator=$(realpath "$5")
+dir=$(cd "$(dirname "$0")" && pwd)
+disk=/dev/nvme0n1
+[[ $(cat /sys/class/dmi/id/product_version) = 'ThinkPad X1 Tablet Gen 3' ]]
+[[ $(findmnt -nro SOURCE /) = "${disk}p2" && $(findmnt -nro SOURCE /boot/efi) = "${disk}p1" ]]
+[[ $(cat /sys/class/power_supply/AC/online) = 1 ]]
+[[ $(blockdev --getsize64 "$disk") = 512110190592 && ! -e "${disk}p3" ]]
+[[ $(dumpe2fs -h "${disk}p2" 2>/dev/null | awk '/^Block count:/{print $NF}') = 124895488 ]]
+media=$(findmnt -nro SOURCE --mountpoint "$usb")
+parent=$(lsblk -dnro PKNAME "$media")
+[[ $(findmnt -nro FSTYPE --mountpoint "$usb") = vfat && $(lsblk -dnro TRAN "/dev/$parent") = usb ]]
+[[ $(cat "/sys/class/block/$parent/removable") = 1 && $(blockdev --getsize64 "/dev/$parent") = 15483273216 ]]
+[[ $(dirname "$back") = "$usb" && -f "$back/mint-user-folders.tar" && -f "$back/tahoe-project.bundle" ]]
+[[ -f "$usb/casper/filesystem.squashfs" && -f "$usb/casper/initrd.lz" && -f "$usb/casper/vmlinuz" ]]
+[[ -f /boot/grub/x1t-tahoe.cfg && ! -f /boot/grub/x1t-install-active ]]
+media_uuid=$(blkid -s UUID -o value "$media")
+casper_uuid=$(sed -n 's/.*boot=casper uuid=\([0-9a-fA-F-]*\) .*/\1/p' "$usb/boot/grub/grub.cfg" | sort -u)
+[[ $media_uuid =~ ^[A-F0-9]{4}-[A-F0-9]{4}$ && $casper_uuid =~ ^[0-9a-f-]{36}$ ]]
+work=$(mktemp -d)
+trap 'find "$work" -depth -delete' EXIT
+mkdir "$work/payload" "$work/payload/plan"
+plan="$work/payload/plan"
+sfdisk --dump "$disk" >"$plan/old.sfdisk"
+sfdisk --json "$disk" >"$plan/old.json"
+blkid -s UUID -o value "${disk}p2" >"$plan/root-uuid"
+blkid -s UUID -o value "${disk}p1" >"$plan/esp-uuid"
+echo "$media_uuid" >"$plan/usb-uuid"
+python3 "$dir/plan.py" "$plan"
+sfdisk --no-act --no-reread --wipe never --wipe-partitions never "$disk" <"$plan/new.sfdisk" >"$work/plan-dryrun.log"
+# Only the checked USB kext entry may differ from the plist that booted on this ThinkPad.
+oc=/boot/efi/EFI/OC
+cmp -s "$original/OC/config.plist" "$oc/config.plist" || cmp "$patched/OC/config.plist" "$oc/config.plist"
+python3 - "$original/OC/config.plist" "$patched/OC/config.plist" <<'PY'
+import plistlib,sys
+with open(sys.argv[1],'rb') as f: old=plistlib.load(f)
+with open(sys.argv[2],'rb') as f: new=plistlib.load(f)
+add=new['Kernel']['Add'].pop()
+if new!=old or add['BundlePath']!='ThinkPadUSBMap.kext' or not add['Enabled'] or add['ExecutablePath']:
+    raise SystemExit('EFI has additional differences')
+PY
+"$validator" "$patched/OC/config.plist"
+"$dir/backup-layout" >"$work/backup.log"
+latest=$(tail -n1 "$work/backup.log")
+[[ $latest = /var/backups/x1t-tahoe/before-* ]]
+sysbackup=$(mktemp -d "$back/system-XXXXXXXX")
+cp -r "$latest/." "$sysbackup/"
+(cd "$sysbackup" && sha256sum -c SHA256SUMS)
+cp "$oc/config.plist" "$sysbackup/config-before-usb.plist"
+cp /boot/grub/{custom.cfg,x1t-tahoe.cfg} "$sysbackup/"
+# Keep the Apple boot transcript private on the user's backup USB.
+for file in /boot/efi/opencore-*.txt; do [[ ! -f $file ]] || cp "$file" "$sysbackup/"; done
+grep -aEi 'x1t|sfdisk|e2fsck|unexpected inconsistency|device.*busy|resize2fs' /var/log/boot.log >"$sysbackup/early-boot-matches.log" || :
+cp "$dir"/{plan.py,resize-premount,live-resize} "$work/payload/"
+(cd "$work/payload" && sha256sum plan/* plan.py resize-premount live-resize > SHA256SUMS)
+if [[ -e "$usb/X1T-maintenance" ]]; then
+    # Resume a previous staging run only when its plan and payload are identical.
+    cmp "$work/payload/SHA256SUMS" "$usb/X1T-maintenance/SHA256SUMS"
+    (cd "$usb/X1T-maintenance" && sha256sum --strict -c SHA256SUMS)
+else
+    staged=$(mktemp -d "$usb/X1T-stage-XXXXXXXX")
+    cp -r "$work/payload/." "$staged/"
+    (cd "$staged" && sha256sum --strict -c SHA256SUMS)
+    mv -T "$staged" "$usb/X1T-maintenance"
+fi
+if [[ -e "$oc/Kexts/ThinkPadUSBMap.kext" ]]; then
+    diff -qr "$oc/Kexts/ThinkPadUSBMap.kext" "$patched/OC/Kexts/ThinkPadUSBMap.kext"
+else
+    cp -r "$patched/OC/Kexts/ThinkPadUSBMap.kext" "$oc/Kexts/ThinkPadUSBMap.kext"
+    diff -qr "$oc/Kexts/ThinkPadUSBMap.kext" "$patched/OC/Kexts/ThinkPadUSBMap.kext"
+fi
+cp "$patched/OC/config.plist" "$oc/x1t-verified.tmp"
+cmp "$patched/OC/config.plist" "$oc/x1t-verified.tmp"
+mv -Tf "$oc/x1t-verified.tmp" "$oc/config.plist"
+"$validator" "$oc/config.plist"
+sed -e "s/@MEDIA_UUID@/$media_uuid/g" -e "s/@CASPER_UUID@/$casper_uuid/g" "$dir/live-grub.in" >"$work/live.cfg"
+grub-script-check "$work/live.cfg"
+if [[ -e /boot/grub/x1t-live.cfg ]]; then
+    cmp "$work/live.cfg" /boot/grub/x1t-live.cfg
+else
+    install -m600 "$work/live.cfg" /boot/grub/x1t-live.cfg
+fi
+cp /boot/grub/custom.cfg "$work/custom.cfg"
+if ! grep -Fxq 'source $prefix/x1t-live.cfg' "$work/custom.cfg"; then
+    printf '\nsource $prefix/x1t-live.cfg\n' >>"$work/custom.cfg"
+fi
+grub-script-check "$work/custom.cfg"
+install -m600 "$work/custom.cfg" /boot/grub/.x1t-live.tmp
+mv -T /boot/grub/.x1t-live.tmp /boot/grub/custom.cfg
+cmp "$patched/OC/config.plist" "$oc/config.plist"
+sync
+echo "Verified external backup $sysbackup"
+echo "USB live entry and corrected OpenCore configuration ready."
