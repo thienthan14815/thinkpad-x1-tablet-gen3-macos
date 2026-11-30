@@ -1,0 +1,60 @@
+#!/bin/bash
+# Start the Mint Live desktop without requiring firmware or GRUB to enumerate the USB disk.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+umask 077
+[[ $EUID = 0 && $# = 1 ]]
+usb=$(realpath "$1")
+[[ $(cat /sys/class/dmi/id/product_version) = 'ThinkPad X1 Tablet Gen 3' ]]
+[[ $(findmnt -nro SOURCE /) = /dev/nvme0n1p2 && ! -e /dev/nvme0n1p3 ]]
+[[ $(findmnt -nro SOURCE --target /boot/grub) = /dev/nvme0n1p2 ]]
+[[ $(cat /sys/class/power_supply/AC/online) = 1 ]]
+src=$(findmnt -nro SOURCE --mountpoint "$usb")
+parent=$(lsblk -dnro PKNAME "$src")
+[[ $(lsblk -dnro TRAN "/dev/$parent") = usb && $(cat "/sys/class/block/$parent/removable") = 1 ]]
+[[ $(findmnt -nro FSTYPE --mountpoint "$usb") = vfat ]]
+media_uuid=$(blkid -s UUID -o value "$src")
+root_uuid=$(blkid -s UUID -o value /dev/nvme0n1p2)
+uuid=$(cat "$usb/.disk/casper-uuid-generic")
+[[ $media_uuid =~ ^[A-F0-9]{4}-[A-F0-9]{4}$ && $root_uuid =~ ^[0-9a-f-]{36}$ && $uuid =~ ^[0-9a-f-]{36}$ ]]
+[[ $root_uuid = "$(cat "$usb/X1T-maintenance/plan/root-uuid")" && $media_uuid = "$(cat "$usb/X1T-maintenance/plan/usb-uuid")" ]]
+[[ -f "$usb/casper/filesystem.squashfs" && -f "$usb/Tahoe" ]]
+here=$(cd "$(dirname "$0")" && pwd)
+cmp "$here/Tahoe" "$usb/Tahoe"
+(cd "$usb/X1T-maintenance" && sha256sum --strict -c SHA256SUMS)
+temp=$(mktemp -d /boot/.x1t-kingston-XXXXXXXX)
+trap 'find "$temp" -depth -delete' EXIT
+mkdir "$temp/files"
+cp "$usb"/casper/{vmlinuz,initrd.lz} "$temp/files/"
+# Cross-check the versions against the two files already tested with this Live image.
+(cd "$temp/files" && printf '%s\n' '99d7020e6936bd573cf198015283c718  vmlinuz' '5d89fab45f19c599be9f9176611dfe8d  initrd.lz' | md5sum --strict -c -)
+cmp "$temp/files/vmlinuz" "$usb/casper/vmlinuz"
+cmp "$temp/files/initrd.lz" "$usb/casper/initrd.lz"
+dest=/boot/x1t-kingston
+if [[ -e "$dest" ]]; then
+    diff -qr "$temp/files" "$dest"
+else
+    mv -T "$temp/files" "$dest"
+fi
+cfg=/boot/grub/x1t-kingston.cfg
+cat >"$temp/menu" <<EOF
+menuentry 'Mint Live desktop for Tahoe (boot from SSD)' --id x1t-kingston-desktop {
+  search --no-floppy --fs-uuid --set=root $root_uuid
+  linux /boot/x1t-kingston/vmlinuz boot=casper uuid=$uuid live-media=/dev/disk/by-uuid/$media_uuid username=mint hostname=mint noswap nopersistent noprompt noeject
+  initrd /boot/x1t-kingston/initrd.lz
+}
+EOF
+grub-script-check "$temp/menu"
+if [[ -e "$cfg" ]]; then cmp "$temp/menu" "$cfg"; else install -m600 "$temp/menu" "$cfg"; fi
+custom=/boot/grub/custom.cfg
+[[ -f $custom ]]
+if ! grep -Fxq 'source $prefix/x1t-kingston.cfg' "$custom"; then
+    cp -p "$custom" "$temp/custom"
+    printf '\nsource $prefix/x1t-kingston.cfg\n' >>"$temp/custom"
+    grub-script-check "$temp/custom"
+    mv -T "$temp/custom" "$custom"
+fi
+grep -Fq 'custom.cfg' /boot/grub/grub.cfg
+grub-reboot x1t-kingston-desktop
+grub-editenv /boot/grub/grubenv list | grep -x next_entry=x1t-kingston-desktop
+sync
