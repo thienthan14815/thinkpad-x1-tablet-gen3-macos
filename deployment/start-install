@@ -2,6 +2,7 @@
 # Arm a single maintenance boot. After a verified resize, prefer OpenCore during installation.
 set -eu
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+[[ $# = 0 || ( $# = 1 && $1 = --arm-only ) ]]
 [[ $EUID = 0 ]]
 [[ $(cat /sys/class/dmi/id/product_version) = 'ThinkPad X1 Tablet Gen 3' ]]
 [[ $(findmnt -nro SOURCE /) = /dev/nvme0n1p2 ]]
@@ -62,5 +63,9 @@ fi
 grub-reboot x1t-reserve
 grub-editenv /boot/grub/grubenv list | grep -qx 'next_entry=x1t-reserve'
 sync
+if [[ ${1:-} = --arm-only ]]; then
+    echo 'Maintenance boot armed for next restart.'
+    exit 0
+fi
 echo 'Maintenance boot armed. Reboot scheduled in one minute.'
 shutdown -r +1 'ThinkPad Tahoe: offline ext4 resize, then OpenCore. Save work now.'

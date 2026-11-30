@@ -26,3 +26,5 @@ Bộ cài đầy đủ InstallAssistant.pkg cho build 25G83 có thể đặt cù
 ## Khởi động tự động trên máy đã chuẩn bị
 
 Trên phiên Mint đang chạy, `sudo deployment/start-install` chọn mục bảo trì cho đúng một lần và hẹn khởi động lại sau một phút. Lưu công việc đang mở. Có thể hủy hẹn bằng `sudo shutdown -c` rồi xóa lựa chọn một lần bằng `sudo grub-editenv /boot/grub/grubenv unset next_entry`. Sau khi Mint xác nhận p3 đúng 120 GB và có nhãn TAHOE120, dịch vụ ghi mốc hoàn thành vào `/var/backups/x1t-tahoe/resize-complete`, rồi tự khởi động lại vào OpenCore. Khi còn cờ cài đặt, GRUB ưu tiên OpenCore và vẫn cho chọn Mint trong tám giây. Trong Mint, dùng `sudo rm -f /boot/grub/x1t-install-active` để đặt lại lựa chọn mặc định ban đầu. Kiểm tra dịch vụ bằng `journalctl -u x1t-after-resize` khi cần.
+
+Tham số `--arm-only` chọn lượt bảo trì cho lần khởi động kế tiếp. Máy tiếp tục chạy Mint để hoàn tất sao lưu. Sau đó khởi động lại từ menu Mint.
