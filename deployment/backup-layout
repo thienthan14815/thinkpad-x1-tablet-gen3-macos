@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+[ "$(id -u)" = 0 ]
+[ "$(cat /sys/class/dmi/id/product_version)" = "ThinkPad X1 Tablet Gen 3" ]
+[ "$(findmnt -nro SOURCE /)" = /dev/nvme0n1p2 ]
+[ "$(findmnt -nro SOURCE /boot/efi)" = /dev/nvme0n1p1 ]
+umask 077
+install -d -m700 /var/backups/x1t-tahoe
+dest=$(mktemp -d /var/backups/x1t-tahoe/before-XXXXXXXX)
+sfdisk --verify /dev/nvme0n1
+sfdisk --dump /dev/nvme0n1 > "$dest/disk.sfdisk"
+sgdisk --backup="$dest/disk.gpt" /dev/nvme0n1
+efibootmgr -v > "$dest/boot-entries.txt"
+tar -C /boot/efi -cf "$dest/esp.tar" .
+tar -C /boot/efi --compare -f "$dest/esp.tar"
+(cd "$dest" && sha256sum disk.sfdisk disk.gpt boot-entries.txt esp.tar > SHA256SUMS && sha256sum -c SHA256SUMS)
+sync
+echo "$dest"

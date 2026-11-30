@@ -1,0 +1,90 @@
+#!/bin/bash
+# Stage a separate Linux maintenance boot and the OpenCore loader on this ThinkPad.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+umask 077
+here=$(cd "$(dirname "$0")" && pwd)
+efi=${1:?expected private EFI directory}
+recovery=${2:?expected verified Apple recovery directory}
+[[ $EUID = 0 && -f "$efi/OC/OpenCore.efi" && -f "$efi/OC/config.plist" ]]
+[[ $(findmnt -nro FSTYPE /) = ext4 ]]
+[[ $(findmnt -nro SOURCE /) = /dev/nvme0n1p2 && $(findmnt -nro SOURCE /boot/efi) = /dev/nvme0n1p1 ]]
+[[ $(cat /sys/class/dmi/id/product_version) = 'ThinkPad X1 Tablet Gen 3' ]]
+[[ $(cat /sys/class/power_supply/AC/online) = 1 ]]
+disk=/dev/nvme0n1
+root_uuid=$(blkid -s UUID -o value "${disk}p2")
+esp_uuid=$(blkid -s UUID -o value "${disk}p1")
+kernel=$(uname -r)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+mkdir "$work/plan"
+"$here/backup-layout"
+sfdisk --dump "$disk" >"$work/plan/old.sfdisk"
+sfdisk --json "$disk" >"$work/plan/old.json"
+echo "$root_uuid" >"$work/plan/root-uuid"
+python3 "$here/plan.py" "$work/plan"
+sfdisk --no-reread --no-act --wipe never --wipe-partitions never "$disk" <"$work/plan/new.sfdisk"
+(cd "$recovery" && sha256sum --strict -c "$here/../recovery/SHA256SUMS")
+[[ -f "/boot/vmlinuz-$kernel" && -x /etc/grub.d/41_custom ]]
+grep -Fq 'custom.cfg' /boot/grub/grub.cfg
+for path in /boot/efi/EFI/OC /com.apple.recovery.boot /boot/x1t-tahoe-initrd /boot/grub/x1t-tahoe.cfg; do
+    [[ ! -e "$path" ]] || { echo "Existing $path requires inspection." >&2; exit 1; }
+done
+cp -a /etc/initramfs-tools "$work/conf"
+install -m755 "$here/resize-premount" "$work/conf/scripts/local-premount/x1t-resize"
+cp -r "$work/plan" "$work/conf/x1t-plan"
+cat >"$work/conf/hooks/x1t-tools" <<'EOF'
+#!/bin/sh
+case "${1:-}" in prereqs) exit 0;; esac
+set -e
+. /usr/share/initramfs-tools/hook-functions
+for tool in sfdisk e2fsck resize2fs dumpe2fs blkid blockdev mkfs.fat; do
+    copy_exec "/usr/sbin/$tool"
+done
+copy_exec /usr/bin/cmp
+mkdir -p "${DESTDIR}/x1t-plan"
+cp "${CONFDIR}/x1t-plan/"* "${DESTDIR}/x1t-plan/"
+manual_add_modules ac
+EOF
+chmod 755 "$work/conf/hooks/x1t-tools"
+mkinitramfs -d "$work/conf" -o "$work/maintenance.img" "$kernel"
+lsinitramfs "$work/maintenance.img" >"$work/members"
+for item in x1t-plan/new.sfdisk scripts/local-premount/x1t-resize usr/sbin/resize2fs usr/sbin/mkfs.fat; do
+    grep -qxF "$item" "$work/members"
+done
+cat >"$work/grub.cfg" <<EOF
+set timeout_style=menu
+set timeout=8
+menuentry "Mint - reserve 120 GB for Tahoe (offline)" --id x1t-reserve {
+  search --no-floppy --fs-uuid --set=root $root_uuid
+  linux /boot/vmlinuz-$kernel root=UUID=$root_uuid ro noresume x1t_reserve_120gb
+  initrd /boot/x1t-tahoe-initrd
+}
+menuentry "OpenCore - macOS Tahoe" --id x1t-tahoe {
+  search --no-floppy --fs-uuid --set=root $esp_uuid
+  chainloader /EFI/OC/OpenCore.efi
+}
+EOF
+grub-script-check "$work/grub.cfg"
+install -m600 "$work/maintenance.img" /boot/x1t-tahoe-initrd
+tmprec=$(mktemp -d /.x1t-recovery-XXXXXX)
+cp "$recovery"/BaseSystem.{dmg,chunklist} "$tmprec/"
+(cd "$tmprec" && sha256sum --strict -c "$here/../recovery/SHA256SUMS")
+mv -T "$tmprec" /com.apple.recovery.boot
+tmpoc=$(mktemp -d /boot/efi/EFI/X1T-XXXXXX)
+rsync -r "$efi/OC/" "$tmpoc/"
+diff -qr "$efi/OC" "$tmpoc"
+mv -T "$tmpoc" /boot/efi/EFI/OC
+install -m600 "$work/grub.cfg" /boot/grub/x1t-tahoe.cfg
+cfg=/boot/grub/custom.cfg
+# Preserve other custom entries; install the include only after all payloads verify.
+if [[ -e "$cfg" ]]; then cp -p "$cfg" "$work/custom.cfg"; else touch "$work/custom.cfg"; fi
+if ! grep -Fq 'source $prefix/x1t-tahoe.cfg' "$work/custom.cfg"; then
+    printf '\nsource $prefix/x1t-tahoe.cfg\n' >>"$work/custom.cfg"
+fi
+grub-script-check "$work/custom.cfg"
+install -m600 "$work/custom.cfg" /boot/grub/.x1t-custom.tmp
+mv -T /boot/grub/.x1t-custom.tmp "$cfg"
+sync
+dumpe2fs -h ${disk}p2 2>/dev/null | grep '^Filesystem features'
+echo 'OpenCore, Recovery, and maintenance boot entries staged.'

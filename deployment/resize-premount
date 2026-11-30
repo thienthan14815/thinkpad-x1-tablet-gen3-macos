@@ -1,0 +1,49 @@
+#!/bin/sh
+# Runs only inside a separate one-shot initramfs, before the Mint root is mounted.
+case "${1:-}" in prereqs) exit 0;; esac
+case " $(cat /proc/cmdline) " in *" x1t_reserve_120gb "*) ;; *) exit 0;; esac
+set -eu
+export LC_ALL=C
+disk=/dev/nvme0n1
+mint=${disk}p2
+meta=/x1t-plan
+# Exit on all failures. If the table was already changed, retries stop at cmp.
+[ "$(cat /sys/class/dmi/id/product_version)" = 'ThinkPad X1 Tablet Gen 3' ]
+[ "$(cat /sys/class/power_supply/AC/online)" = 1 ]
+[ "$(blockdev --getss "$disk")" = 512 ]
+[ "$(blockdev --getsz "$disk")" = 1000215216 ]
+[ "$(blkid -s UUID -o value "$mint")" = "$(cat "$meta/root-uuid")" ]
+[ "$(blkid -s TYPE -o value "$mint")" = ext4 ]
+[ -z "$(ls -A /sys/class/block/nvme0n1p2/holders)" ]
+for dev in /sys/class/block/nvme0n1*/dev; do
+    ! awk -v id="$(cat "$dev")" '$3==id {found=1} END {exit !found}' /proc/self/mountinfo || exit 1
+done
+[ "$(wc -l </proc/swaps)" -le 1 ]
+sfdisk --dump "$disk" >/run/x1t-old.table
+cmp /run/x1t-old.table "$meta/old.sfdisk"
+sfdisk --verify "$disk"
+sfdisk --no-act --wipe never --wipe-partitions never "$disk" <"$meta/new.sfdisk"
+fscheck() {
+    result=0
+    e2fsck -f -p "$mint" || result=$?
+    [ "$result" -le 1 ]
+}
+fscheck
+sectors=$(cat "$meta/mint-sectors")
+blocksize=$(dumpe2fs -h "$mint" | awk '/^Block size:/ {print $NF}')
+[ "$blocksize" = 4096 ]
+blocks=$(( sectors / 8 ))
+resize2fs "$mint" "$blocks"
+fscheck
+actual=$(dumpe2fs -h "$mint" | awk '/^Block count:/ {print $NF}')
+[ "$actual" = "$blocks" ]
+sync
+sfdisk --lock=yes --wipe never --wipe-partitions never "$disk" <"$meta/new.sfdisk"
+udevadm settle
+sfdisk --verify "$disk"
+[ "$(blockdev --getsz "$mint")" = "$sectors" ]
+[ "$(blockdev --getsz "${disk}p3")" = 234375000 ]
+[ "$(cat /sys/class/block/nvme0n1p3/start)" = "$((1050624 + sectors))" ]
+mkfs.fat -F 32 -n TAHOE120 "${disk}p3"
+sync
+echo 'TAHOE120 created. Continuing to Linux Mint.'
