@@ -39,3 +39,7 @@ Trên máy 20KK này, hai lần chọn initramfs bảo trì cũ đã trở về 
 4. Nếu bước thu nhỏ lỗi, máy trở về Mint. Đọc thư mục `run-*` mới nhất trên USB, đo lại cả block count và bảng GPT trước khi chọn hành động tiếp theo. Phím **F12 → Ubuntu → Linux Mint 22.3 Cinnamon** cũng đưa về Mint. Chọn mục **Start Linux Mint** của USB để vào môi trường cứu hộ thông thường.
 
 Đã chạy thử toàn bộ quy trình với bộ Mint Live trên Kingston trong QEMU/OVMF. Kernel, initrd và squashfs đã đối chiếu với manifest của USB. Trên ổ NVMe ảo có cùng kích thước và bố cục, `live-resize` chạy bằng systemd, ghi nhật ký ra USB ảo, giữ nguyên nội dung tệp kiểm tra của Mint, xác minh TAHOE120 đúng 120.000.000.000 byte và trả trạng thái 0. Thử sai UUID đã dừng trước khi đổi kích thước. Để xác nhận lượt chạy trên SSD thật, đọc `verified.txt` từ thư mục kết quả mới trên Kingston.
+
+### Chạy từ desktop Mint Live trên Kingston
+
+Sau lần khởi động tự động, SSD thật còn p1 và p2 và trên USB chưa xuất hiện thư mục log mới. Để quan sát trực tiếp, giữ USB và nguồn AC, khởi động lại, bấm F12 ở logo Lenovo, chọn USB HDD Kingston và **Start Linux Mint 22.3 Cinnamon 64-bit**. Tại desktop Live, giữ các volume trên SSD chưa mount, mở Terminal bằng Ctrl+Alt+T và chạy `sudo bash /cdrom/Tahoe`. Lệnh này giữ nguyên kiểm tra USB, nguồn, UUID, trạng thái ext4 và GPT trước khi ghi. Khi hiện `Verified 120000000000 bytes` và `Tahoe maintenance exit 0`, khởi động lại để vào OpenCore. Khi có lỗi, giữ nguyên màn hình và thu thông báo cùng nhật ký trên USB.

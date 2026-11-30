@@ -1,0 +1,7 @@
+#!/bin/bash
+set -eu
+if [[ $(findmnt -nro FSTYPE /) != overlay || ! -d /cdrom/X1T-maintenance ]]; then
+    echo 'Hãy khởi động từ USB Kingston và chọn Start Linux Mint trước.' >&2
+    exit 1
+fi
+exec /bin/bash /cdrom/X1T-maintenance/live-resize --manual

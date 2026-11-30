@@ -7,7 +7,12 @@ trap 'printf "Live preflight: line %d returned %d\n" "$LINENO" "$?" >&2' ERR
 dir=/cdrom/X1T-maintenance
 disk=/dev/nvme0n1
 [[ $EUID = 0 ]]
-[[ " $(cat /proc/cmdline) " = *" x1t_reserve_120gb "* ]]
+manual=0
+case "$#:${1:-}" in
+    0:) [[ " $(cat /proc/cmdline) " = *" x1t_reserve_120gb "* ]] ;;
+    1:--manual) manual=1 ;;
+    *) exit 2 ;;
+esac
 [[ " $(cat /proc/cmdline) " = *" boot=casper "* ]]
 [[ $(findmnt -nro FSTYPE /) = overlay ]]
 [[ $(cat /sys/class/dmi/id/product_version) = 'ThinkPad X1 Tablet Gen 3' ]]
@@ -27,7 +32,10 @@ finish() {
     rc=$?
     trap - EXIT
     set +e
-    if [[ $rc != 0 ]]; then printf 'USB maintenance failed. Read live.log and steps.log in %s.\n' "$run" >&3; fi
+    if [[ $rc != 0 ]]; then
+        tail -n12 "$run/live.log" >&3
+        printf 'USB maintenance failed. Read live.log and steps.log in %s.\n' "$run" >&3
+    fi
     [[ -z $rootdir ]] || { mountpoint -q "$rootdir" && umount "$rootdir"; }
     [[ ! -f /run/initramfs/x1t-maintenance.log ]] || cp /run/initramfs/x1t-maintenance.log "$run/steps.log"
     printf 'x1t live result=%s\n' "$rc"
@@ -49,7 +57,7 @@ cmp "$dir/plan/new.sfdisk" "$p/new.sfdisk"
 cmp "$dir/plan/mint-sectors" "$p/mint-sectors"
 cp "$dir/plan/root-uuid" "$p/root-uuid"
 printf 'Checking and resizing the unmounted Mint filesystem. Keep AC and USB connected.\n' >&3
-X1T_PLAN_DIR="$p" /bin/bash "$dir/resize-premount"
+X1T_MANUAL_LIVE="$manual" X1T_PLAN_DIR="$p" /bin/bash "$dir/resize-premount"
 for cmd in '1 2048 1048576' '2 1050624 764788736' '3 765839360 234375000'; do
     read -r n start sectors <<<"$cmd"
     [[ $(cat "/sys/class/block/nvme0n1p$n/start") = "$start" ]]

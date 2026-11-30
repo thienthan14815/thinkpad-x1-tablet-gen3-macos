@@ -72,6 +72,12 @@ else
     (cd "$staged" && sha256sum --strict -c SHA256SUMS)
     mv -T "$staged" "$usb/X1T-maintenance"
 fi
+if [[ -e "$usb/Tahoe" ]]; then
+    cmp "$dir/Tahoe" "$usb/Tahoe"
+else
+    cp "$dir/Tahoe" "$usb/Tahoe"
+    cmp "$dir/Tahoe" "$usb/Tahoe"
+fi
 if [[ -e "$oc/Kexts/ThinkPadUSBMap.kext" ]]; then
     diff -qr "$oc/Kexts/ThinkPadUSBMap.kext" "$patched/OC/Kexts/ThinkPadUSBMap.kext"
 else

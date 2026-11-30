@@ -1,7 +1,11 @@
 #!/bin/sh
 # Shared by the one-shot initramfs and the Mint Live USB. The target must be offline.
 case "${1:-}" in prereqs) exit 0;; esac
-case " $(cat /proc/cmdline) " in *" x1t_reserve_120gb "*) ;; *) exit 0;; esac
+case " $(cat /proc/cmdline) " in
+    *" x1t_reserve_120gb "*) ;;
+    *" boot=casper "*) [ "${X1T_MANUAL_LIVE:-0}" = 1 ] && [ "$(findmnt -nro FSTYPE /)" = overlay ] || exit 1 ;;
+    *) exit 0 ;;
+esac
 set -eu
 export LC_ALL=C
 umask 077
