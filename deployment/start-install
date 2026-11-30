@@ -1,0 +1,66 @@
+#!/bin/bash
+# Arm a single maintenance boot. After a verified resize, prefer OpenCore during installation.
+set -eu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+[[ $EUID = 0 ]]
+[[ $(cat /sys/class/dmi/id/product_version) = 'ThinkPad X1 Tablet Gen 3' ]]
+[[ $(findmnt -nro SOURCE /) = /dev/nvme0n1p2 ]]
+[[ $(cat /sys/class/power_supply/AC/online) = 1 ]]
+[[ -f /boot/efi/EFI/OC/OpenCore.efi && -f /boot/x1t-tahoe-initrd && -f /com.apple.recovery.boot/BaseSystem.dmg ]]
+[[ ! -b /dev/nvme0n1p3 ]]
+cfg=/boot/grub/x1t-tahoe.cfg
+grep -q -- '--id x1t-reserve' "$cfg"
+grep -q -- '--id x1t-tahoe' "$cfg"
+grep -Fq 'source $prefix/x1t-tahoe.cfg' /boot/grub/custom.cfg
+dir=/usr/local/lib/x1t-tahoe
+install -d -m755 "$dir"
+cat >"$dir/after-resize" <<'EOF'
+#!/bin/sh
+set -eu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+[ "$(cat /sys/class/dmi/id/product_version)" = 'ThinkPad X1 Tablet Gen 3' ]
+[ "$(findmnt -nro SOURCE /)" = /dev/nvme0n1p2 ]
+udevadm settle
+[ "$(blockdev --getsize64 /dev/nvme0n1p3)" = 120000000000 ]
+[ "$(blkid -s LABEL -o value /dev/nvme0n1p3)" = TAHOE120 ]
+[ "$(cat /sys/class/block/nvme0n1p3/start)" = 765839360 ]
+[ "$(cat /sys/class/block/nvme0n1p2/size)" = 764788736 ]
+sfdisk --verify /dev/nvme0n1
+date --iso-8601=seconds > /var/backups/x1t-tahoe/resize-complete
+touch /boot/grub/x1t-install-active
+sync
+systemctl --no-block reboot
+EOF
+chmod 755 "$dir/after-resize"
+unit=/etc/systemd/system/x1t-after-resize.service
+cat >"$unit" <<'EOF'
+[Unit]
+Description=Start OpenCore after verifying the new 120 GB Tahoe partition
+ConditionKernelCommandLine=x1t_reserve_120gb
+After=local-fs.target systemd-udev-trigger.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/x1t-tahoe/after-resize
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+systemctl enable x1t-after-resize.service
+if ! grep -Fq 'x1t-install-active' "$cfg"; then
+    tmp=$(mktemp /boot/grub/.x1t-cfg-XXXXXXXX)
+    cp "$cfg" "$tmp"
+    cat >>"$tmp" <<'EOF'
+if [ -f $prefix/x1t-install-active -a -z "$boot_once" ]; then
+  set default=x1t-tahoe
+fi
+EOF
+    grub-script-check "$tmp"
+    mv -T "$tmp" "$cfg"
+fi
+grub-reboot x1t-reserve
+grub-editenv /boot/grub/grubenv list | grep -qx 'next_entry=x1t-reserve'
+sync
+echo 'Maintenance boot armed. Reboot scheduled in one minute.'
+shutdown -r +1 'ThinkPad Tahoe: offline ext4 resize, then OpenCore. Save work now.'

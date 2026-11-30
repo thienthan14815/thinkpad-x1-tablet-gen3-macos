@@ -9,3 +9,9 @@ EFI dùng picker văn bản tích hợp và chờ chọn mục Recovery. OpenHfs
 Đã kiểm cả hai cấu hình bằng ocvalidate, kiến trúc x64 của các tệp EFI, checksum AML, đường dẫn kext và PCI ID của driver Wi-Fi. Cần kiểm trên máy thật các mục Recovery, chọn mạng, hiển thị màn hình trong, nhận chuột/bàn phím, tăng tốc Metal và desktop Light. Thiết bị USB quan sát được trên Mint gồm chuột Razer, đầu thu Keychron và dock RTL8153. Cắm cả chuột và bàn phím trước khi vào Recovery. Wi-Fi bản alpha cần xác nhận khả năng kết nối ngay trong Recovery. Ethernet cần cáp có tín hiệu. Tác giả 20KK báo mất touchpad và cảm ứng trên Tahoe. Cấu hình đầu tiên tập trung vào màn hình và thiết bị USB. Âm thanh, cảm ứng, Bluetooth và sleep cần kiểm thử riêng.
 
 Nếu picker xuất hiện nhưng màn hình trong đen lúc chuyển sang đồ họa, chạy `python3 build.py --vesa`. Bản chẩn đoán ở `private/EFI-vesa/` dùng cùng bộ định danh và thêm `-igfxvesa`. Khi thử xong, trở lại cấu hình chính để kiểm Metal. OpenCore ghi log vào volume EFI nếu firmware cho phép. Khi boot lại Mint, dùng boot entry Mint/ubuntu của firmware. [Tài liệu WhateverGreen](https://github.com/acidanthera/WhateverGreen)
+
+### Thử môi trường UEFI
+
+Trên QEMU 8.2.2 với OVMF, một bản sao EFI đã khởi động và hiện mục `Tahoe-Test (dmg)`. Ảnh NVMe dùng GPT, phân vùng FAT32 riêng chứa EFI và phân vùng ext4 riêng chứa `/com.apple.recovery.boot/BaseSystem.{dmg,chunklist}`. Phân vùng ext4 tạo bằng thiết lập mke2fs mặc định của máy Mint này, có 64bit, extent, flex_bg và metadata_csum. Bài thử đọc/ghi trên snapshot của ảnh đĩa ảo. Trên máy thật, chọn mục có đuôi `(dmg)`, tên volume có thể khác. Bước tiếp theo để xác nhận trên phần cứng là khởi động đến cửa sổ Recovery. [Ảnh picker từ máy ảo](picker-ext4-qemu.png)
+
+Lần thử thứ hai bật thêm `metadata_csum_seed` và `orphan_file`, chạy e2fsck trên ảnh ext4 rồi khởi động lại snapshot. Picker vẫn thấy Recovery.

@@ -22,3 +22,7 @@ Nhánh này dành cho i5-8250U, UHD 620 (8086:5917), Wi-Fi 8265 và SSD WD PC SN
 Khi màn hình chuyển sang màu đen sau khi chọn Recovery, vào Mint, sao lưu riêng config hiện tại rồi thử config của bản EFI VESA. Tệp config có định danh SMBIOS của máy. Khi dùng VESA, mục tiêu kiểm tra là đường hiển thị. Bản EFI chính dùng WhateverGreen để kiểm tăng tốc đồ họa. OpenCore có thể ghi log ở gốc ESP. [Báo cáo về UHD 620 trên cùng dòng máy](https://www.reddit.com/r/hackintosh/comments/1wasfiq/thinkpad_x1_tablet_gen3_kaby_lake_i7_no/)
 
 Bộ cài đầy đủ InstallAssistant.pkg cho build 25G83 có thể đặt cùng UnPlugged.command trên một volume phụ mà Recovery đọc được, khi cần cài qua nguồn ngoại tuyến. Ổ cài 120 GB và volume chứa bộ cài là hai volume riêng. [Hướng dẫn của tác giả UnPlugged](https://github.com/corpnewt/UnPlugged)
+
+## Khởi động tự động trên máy đã chuẩn bị
+
+Trên phiên Mint đang chạy, `sudo deployment/start-install` chọn mục bảo trì cho đúng một lần và hẹn khởi động lại sau một phút. Lưu công việc đang mở. Có thể hủy hẹn bằng `sudo shutdown -c` rồi xóa lựa chọn một lần bằng `sudo grub-editenv /boot/grub/grubenv unset next_entry`. Sau khi Mint xác nhận p3 đúng 120 GB và có nhãn TAHOE120, dịch vụ ghi mốc hoàn thành vào `/var/backups/x1t-tahoe/resize-complete`, rồi tự khởi động lại vào OpenCore. Khi còn cờ cài đặt, GRUB ưu tiên OpenCore và vẫn cho chọn Mint trong tám giây. Trong Mint, dùng `sudo rm -f /boot/grub/x1t-install-active` để đặt lại lựa chọn mặc định ban đầu. Kiểm tra dịch vụ bằng `journalctl -u x1t-after-resize` khi cần.
