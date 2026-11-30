@@ -1,6 +1,12 @@
 # macOS cho Lenovo ThinkPad X1 Tablet Gen 3
 
-Máy đích của VXNQR dùng **Intel Core i5-8250U, RAM 8 GB, Intel UHD Graphics 620**. Cần đọc mã máy Lenovo (20KJ hoặc 20KK), phiên bản BIOS và model SSD trên thiết bị. EFI cho chiếc máy này chưa được dựng hoặc thử boot. [Hồ sơ cài macOS và kết quả kiểm kê](docs/ho-so-cai-macos.md)
+Hồ sơ mẫu ban đầu ghi nhận máy đích của VXNQR dùng **Intel Core i5-8250U, RAM 8 GB, Intel UHD Graphics 620**. Cần đọc mã máy Lenovo (20KJ hoặc 20KK), phiên bản BIOS và model SSD trên thiết bị. Tại thời điểm lập hồ sơ mẫu, EFI cho chiếc máy này chưa được dựng hoặc thử boot. [Hồ sơ cài macOS và kết quả kiểm kê](docs/ho-so-cai-macos.md)
+
+## Triển khai trên ThinkPad 20KK
+
+Nhánh `tahoe-20kk-deployment` đã đối chiếu máy vật lý chạy Mint 22.3: i5-8250U, BIOS 1.49, UHD 620, Intel 8265 và WD PC SN520 512 GB. OpenCore 1.0.8 và Recovery Tahoe 26.6.2 (25G83) đã được chép lên máy. Hai cấu hình EFI qua ocvalidate, và picker nhận Recovery từ ext4 trong hai lần thử UEFI ảo. Bài thử thu nhỏ ext4 trên ảnh đĩa cùng kích thước đã giữ đúng nội dung tệp kiểm tra.
+
+Đã kiểm tra bản sao GPT và ESP trước khi chia ổ. GRUB đã đặt lượt bảo trì để dành 120.000.000.000 byte cho Tahoe. Mốc xác nhận thành công trên ổ thật nằm tại `/var/backups/x1t-tahoe/resize-complete` sau lượt bảo trì. Việc vào desktop Tahoe, giao diện Light và Metal cần kiểm tra trực tiếp trên ThinkPad. [Hướng dẫn cài và quay về Mint](deployment/README.md) · [Cấu hình EFI và phép thử](efi/README.md)
 
 ## Các bản macOS
 
