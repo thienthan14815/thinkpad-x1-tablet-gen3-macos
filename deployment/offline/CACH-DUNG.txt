@@ -1,0 +1,27 @@
+Bộ cài ngoại tuyến macOS Tahoe 26.6.2 (25G83)
+
+Trên một volume exFAT hoặc HFS+ mà Recovery đọc được, chép hai tệp
+InstallAssistant.pkg và UnPlugged.command vào cùng một thư mục. Volume cần
+ít nhất 18.4 GB trống. OpenCore có thể đọc ảnh Recovery trên ext4 để khởi động. Sau khi vào
+Recovery, macOS cần volume exFAT hoặc HFS+ để đọc gói InstallAssistant.pkg.
+
+Khởi động Recovery từ OpenCore. Trong Disk Utility, chỉ chọn phân vùng
+120 GB dành riêng cho Tahoe và định dạng APFS. Đối chiếu dung lượng và tên
+thiết bị, vì xóa thiết bị cha sẽ xóa cả Linux Mint và EFI.
+
+Nếu volume ngoại tuyến có nhãn UnPlugged, mở Terminal trong Recovery và chạy
+  bash /Volumes/UnPlugged/UnPlugged.command
+
+Nếu volume exFAT chưa hiện, dùng các lệnh sau. Thay diskXsY bằng phân vùng
+exFAT chứa bộ cài sau khi đọc kết quả của lệnh đầu.
+  diskutil list physical
+  mkdir -p /Volumes/UnPlugged
+  /sbin/mount_exfat /dev/diskXsY /Volumes/UnPlugged
+
+Trong UnPlugged, chọn giải nén toàn bộ InstallAssistant.pkg khi có tùy chọn.
+Chọn đúng volume Tahoe APFS vừa tạo, giữ Terminal mở đến lúc khởi động lại.
+Sau mỗi lần máy khởi động lại, chọn macOS Installer, rồi chọn Tahoe khi mục
+macOS Installer biến mất. Trong Setup Assistant chọn giao diện Sáng (Light).
+
+Nguồn
+https://github.com/corpnewt/UnPlugged/tree/e7e0696dcb6dee23d25422678a8bc90ac2597ef5

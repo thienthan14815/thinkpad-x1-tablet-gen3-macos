@@ -1,0 +1,13 @@
+{
+  "product": "140-93587",
+  "version": "26.6.2",
+  "build": "25G83",
+  "apple_url": "https://swcdn.apple.com/content/downloads/37/33/140-93587-A_GRFFH93NOL/f944yaqo1cjhh2m0kxrl0zhcpg9yb9qphv/InstallAssistant.pkg",
+  "bytes": 18384624402,
+  "sha256": "376923d7494cfa32b69f383bcfdce46aeedb609fe6a242ea12a6e015bfb77ba4",
+  "Catalog XAR TOC SHA1": "9545b959cab5c536998c45f0fdd4b5d3832dc6f7",
+  "XAR TOC RSA": "Signature verified; certificate chain matches https://www.apple.com/appleca/AppleIncRootCertificate.cer",
+  "signed_XAR_payload_hashes_verified": 5,
+  "Apple_integrityDataV1_verified_SHA256_chunks": 1754,
+  "integrityDataV1_sha256": "4894d52f7ca4a50551d3edcd98bba68959563c6b3fa6eb3eb6f01d39f1e917b5"
+}
